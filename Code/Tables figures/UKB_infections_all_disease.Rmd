@@ -1,0 +1,465 @@
+---
+title: "UKB preliminary infections analyses"
+output: html_document
+date: "23_02_2026"
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(echo = TRUE,warning=FALSE,message=FALSE)
+```
+
+
+```{r libraries paths data, echo=FALSE}
+
+required_packages <- c("tidyverse",
+                       "dplyr",
+                       "tidyr",
+                       "tidytext",
+                       "DT",
+                       "plotrix",
+                       "gridExtra",
+                       "grid",
+                       "stringr",
+                       "ggplot2",
+                       "ckbplotr",
+                       "flextable",
+                       "officer",
+                       "knitr",
+                       "here",
+                       "ggtext")
+
+for (package in required_packages) {
+  if (!requireNamespace(package, quietly = TRUE)) {
+    install.packages(package)
+  }
+  library(package, character.only = TRUE)
+}
+
+### External data sources ####
+
+path_0<-"K:/ckb_data/Staff_Folders/jonathan_clarke/UKB_data_meta/Data meta/"
+path_1<-"K:/ckb_data/Staff_Folders/jonathan_clarke/UKB_data_meta/Data dictionaries/"
+path_2<-"K:/ckb_data/Staff_Folders/jonathan_clarke/UKB_data_meta/Data coding files/"
+path_3<-"K:/ckb_data/Staff_Folders/jonathan_clarke/UKB_data_meta/Text files/"
+path_4<-"K:/ckb_data/Staff_Folders/jonathan_clarke/UKB_data_meta/Participant withdrawals/"
+path_9<-"K:/kadoorie/Staff_Folders/JonathanC/Projects/Infections 2/Results/"
+path_11<-"K:/kadoorie/Staff_Folders/JonathanC/Projects/Infections 2/Tables_figures/"
+
+### Internal data sources ####
+
+path_5  <- here("Data","Raw_data_ukb")
+path_6  <- here("Data","Raw_data_ckb")
+path_7  <- here("Data","Project_data_all")
+path_8  <- here("Results")
+path_10 <- here("Tables_figures")
+
+```
+### Study population
+
+- 9429 participants after excluding for all cancer at baseline
+
+### Antigen seropositivity
+
+- Median fluorescence intensity (MFI) measured for 45 antigens
+
+- Sero-positvity of each antigen defined as MFI > antigen specific cutoff 
+
+```{r pathogen sero-prevalence, echo=FALSE}
+
+data <- readRDS(file.path(path_7,"data_ukb_all.rds"))                             # Import participant data
+data <- data %>% filter(!is.na(hsv1_pp))                                          # Select multiplex participants 
+
+antigen_pos  <- grep("_ap$",names(data),value=TRUE)
+pathogen_pos <- grep("_pp$",names(data),value=TRUE)
+exposure     <- c(antigen_pos,pathogen_pos)
+
+results<-list()
+
+for(ii in exposure){
+
+ap_sub<-table(data[[ii]])[2]
+
+results[[ii]]<-cbind(ii,ap_sub)
+
+}
+
+ap_all<-as.data.frame(do.call(rbind,results))
+names(ap_all)[1]<-"pathogen_antigen"
+
+ap_all$ap_sub1<-as.numeric(ap_all$ap_sub)/dim(data)[1]*100
+ap_all$ap_sub2<-sprintf(as.numeric(ap_all$ap_sub1), fmt = '%#.1f') 
+ap_all$pathogen_antigen<-str_replace_all(ap_all$pathogen_antigen,"_ap$","")
+ap_all$pathogen_antigen<-str_replace_all(ap_all$pathogen_antigen,"_pp$","")
+
+saveRDS(ap_all,file.path(path_7,"UKB_tab_seropositivity.rds"))
+
+tab_meta <-readRDS(file.path(path_5,"ukb_multiplex_cancer_case_cohort_meta.rds"))  # Import pathogen meta data
+
+tab_meta <- merge(tab_meta,ap_all,by="pathogen_antigen")
+tab_meta <- tab_meta %>% select(pathogen_antigen,pathogen_label,antigen,ap_sub2)
+
+sub_1<-rep(c("Human Herpes Virus",NA),c(2,2))
+sub_2<-rep(c("Hepatitis virus",NA),c(2,2))
+sub_3<-rep(c("Human Retrovirus",NA),c(2,2)) 
+sub_4<-rep(c("Human Polyomavirus",NA),c(2,2))       
+sub_5<-rep(c("Human Papillomavirus",NA),c(2,2))
+sub_6<-rep(c("Bacteria and Parasite",NA),c(2,2))
+
+sub_all        <- as.data.frame(rbind(sub_1,sub_2,sub_3,sub_4,sub_5,sub_6))
+names(sub_all) <- names(tab_meta)
+tab_meta       <- as.data.frame(rbind(tab_meta,sub_all))
+
+tab_meta<-tab_meta %>% arrange(factor(pathogen_antigen, 
+                            levels = c( 
+  "Human Herpes Virus",
+  "hsv1_gg",
+  "hsv2_mggunique",
+  "vzv_gegi", 
+  "ebv_ead","ebv_ebna1","ebv_vcap18","ebv_zebra",
+  "cmv_pp150n","cmv_pp28","cmv_pp52",
+  "hhv6_ie1a","hhv6_ie1b","hhv6_p101k",
+  "hhv7_u14",
+  "kshv_k81","kshv_lana",
+  "Hepatitis virus",
+  "hbv_hbc","hbv_hbe",
+  "hcv_core","hcv_ns3",
+  "Human Retrovirus",
+  "hiv_env","hiv_gag",
+  "htlv1_env","htlv1_gag",
+  "Human Polyomavirus",
+  "bk_vp1",
+  "jc_vp1",
+  "mc_vp1",
+  "Human Papillomavirus",
+  "hpv16_e6","hpv16_e7","hpv16_l1",
+  "hpv18_l1",
+  "Bacteria and Parasite",
+  "ctrachomatis_pgp3","ctrachomatis_mpa","ctrachomatis_mpd","ctrachomatis_porb","ctrachomatis_tdf1","ctrachomatis_tdf2",
+  "hpylori_cagan","hpylori_catalase","hpylori_groel","hpylori_hp1564","hpylori_vacac","hpylori_urea",
+  "tgondii_p22trunc","tgondii_sag1d1"))) %>%
+  select(pathogen_label,antigen,ap_sub2)
+
+### Create flextable ####
+
+col_names<-names(tab_meta)
+
+set_flextable_defaults(font.family = "Arial")
+
+header <- data.frame(col_keys = col_names,
+                     head_1  = c("Pathogen","Antigen","Seropositivity"))
+
+ft_seropositivity<-flextable(tab_meta, col_keys=c(col_names)) %>%
+  set_header_df(mapping = header, key = "col_keys") %>%
+  merge_h(part = "header") %>%
+  merge_v(part = "header") %>%
+  merge_v(j=1,part = "body") %>%
+  bold(i=NULL,j=NULL,part = "header") %>% 
+  align(i=NULL,j=3,align = "right", part = "header") %>%  
+  align(i=NULL,j=3,align = "right", part = "body") %>% 
+  valign(i=NULL,j=3,valign = "bottom", part = "header") %>%  
+  valign(i=NULL,j=1,valign = "top", part = "body") %>% 
+  hline_top(border = fp_border(width =1, color = "black"), part = "header" ) %>%  
+  hline(i=c(1),j=c(2:3),border = fp_border(width = 1, color = "black"), part = "header" ) %>%
+  hline_bottom(border = fp_border(width =1, color = "black"), part = "header") %>%
+  padding(padding.left = 4,padding.right = 4,padding.top = 0.8,padding.bottom = 0.8, part = "all") %>% 
+  padding(i=c(2:17,19:22,24:27,29:31,33:36,38:41,43:51), j=1, padding.left=15) %>%  
+  width(j=c(1:3),width=c(2,1,1)) %>%
+  bold(i=c(1,18,23,28,32,37,42),j=1, part="body") %>%  
+  italic(i=c(38:51),j=1, part="body") %>%  
+  fontsize(i = NULL, j = NULL, size = 10, part = "header") %>%
+  fontsize(i = NULL, j = NULL, size = 10, part = "body")
+
+ft_seropositivity
+```
+
+### Pathogen seropositivity definitions
+
+- Seropositivity of 20 pathogens classified by the seropositivity of one or more relevant antigens
+
+```{r pathogen sero-prevalence definitions, echo=FALSE}
+
+tab_meta <-readRDS(file.path(path_5,"ukb_multiplex_cancer_case_cohort_meta.rds")) 
+tab_meta <-tab_meta %>% select(pathogen_antigen,pathogen_label,antigen,proposed_cutoff,algorithm_seropositivity)
+
+sub_1<-rep(c("Human Herpes Virus",NA),c(2,3))
+sub_2<-rep(c("Hepatitis virus",NA),c(2,3))
+sub_3<-rep(c("Human Retrovirus",NA),c(2,3)) 
+sub_4<-rep(c("Human Polyomavirus",NA),c(2,3))       
+sub_5<-rep(c("Human Papillomavirus",NA),c(2,3))
+sub_6<-rep(c("Bacteria and Parasite",NA),c(2,3))
+
+sub_all        <- as.data.frame(rbind(sub_1,sub_2,sub_3,sub_4,sub_5,sub_6))
+names(sub_all) <- names(tab_meta)
+tab_meta       <- as.data.frame(rbind(tab_meta,sub_all))
+
+tab_meta<-tab_meta %>% arrange(factor(pathogen_antigen, 
+                            levels = c( 
+  "Human Herpes Virus",
+  "hsv1_gg",
+  "hsv2_mggunique",
+  "vzv_gegi", 
+  "ebv_ead","ebv_ebna1","ebv_vcap18","ebv_zebra",
+  "cmv_pp150n","cmv_pp28","cmv_pp52",
+  "hhv6_ie1a","hhv6_ie1b","hhv6_p101k",
+  "hhv7_u14",  
+  "kshv_k81","kshv_lana", 
+  "Hepatitis virus",
+  "hbv_hbc","hbv_hbe",
+  "hcv_core","hcv_ns3",  
+  "Human Retrovirus",
+  "hiv_env","hiv_gag",
+  "htlv1_env","htlv1_gag",  
+  "Human Polyomavirus",
+  "bk_vp1",
+  "jc_vp1",
+  "mc_vp1",
+  "Human Papillomavirus",
+  "hpv16_e6","hpv16_e7","hpv16_l1",
+  "hpv18_l1",
+  "Bacteria and Parasite",  
+  "ctrachomatis_pgp3","ctrachomatis_mpa","ctrachomatis_mpd","ctrachomatis_porb","ctrachomatis_tdf1","ctrachomatis_tdf2",
+  "hpylori_cagan","hpylori_catalase","hpylori_groel","hpylori_hp1564","hpylori_vacac","hpylori_urea",
+  "tgondii_p22trunc","tgondii_sag1d1")))   %>% 
+  select(pathogen_label,antigen,proposed_cutoff,algorithm_seropositivity)
+
+col_names<-names(tab_meta)
+
+### Create flextable ####
+
+set_flextable_defaults(font.family = "Arial")
+
+header <- data.frame(col_keys = col_names,
+                     head_1  = c("Pathogen","Antigen","Antigen seropositive above cutoff","Algorithm for pathogen seropositivity"),
+                     head_2  = c("Pathogen","Antigen","Antigen seropositive above cutoff","Algorithm for pathogen seropositivity"))
+
+ft_definitions<-flextable(tab_meta, col_keys=c(col_names)) %>%
+  set_header_df(mapping = header, key = "col_keys") %>%
+  merge_h(part = "header") %>%
+  merge_v(part = "header") %>%
+  merge_v(j=1,part = "body") %>%
+  merge_at(i=c(5:8),j=4,part="body") %>%
+  merge_at(i=c(9:11),j=4,part="body") %>%
+  merge_at(i=c(12:14),j=4,part="body") %>% 
+  merge_at(i=c(16:17),j=4,part="body") %>%
+  merge_at(i=c(19:20),j=4,part="body") %>%
+  merge_at(i=c(21:22),j=4,part="body") %>%
+  merge_at(i=c(44:49),j=4,part="body") %>%
+  merge_at(i=c(50:51),j=4,part="body") %>%
+  merge_h(i=c(1,18,23,28,33,42)) %>%
+  align(i=c(1,18,23,28,32,42),j=NULL,align = "left", part = "body") %>% 
+  valign(i=NULL,j=1,valign = "top", part = "body") %>% 
+  bold(i=NULL,j=NULL,part = "header") %>% 
+  align(i=NULL,j=2:4,align = "center", part = "header") %>%  
+  align(i=NULL,j=2:4,align = "center", part = "body") %>%  
+  hline(i=c(1),j=NULL,border = fp_border(width = 1, color = "black"), part = "header" ) %>%
+  hline_top(border = fp_border(width =1, color = "black"), part = "header") %>%
+  hline_bottom(border = fp_border(width =1, color = "black"), part = "header") %>%
+  padding(padding.left = 4,padding.right = 4,padding.top = 0.7,padding.bottom = 0.7, part = "all") %>%  
+  padding(i=c(2:17,19:22,24:27,29:31,33:36,38:41,43:51), j=1, padding.left=15) %>%  
+  width(j=c(1:4),width=c(3,1,1,2)) %>%
+  align(i=NULL,j=c(4), align="center", part="body") %>%  
+  bold(i=c(1,18,23,28,32,37,42),j=1, part="body") %>%  
+  italic(i=c(38:51),j=1, part="body") %>%  
+  add_footer_lines("Altenative definitions:") %>%
+  add_footer_lines("HPV-16: Positive for E6 or E7 (cancer)") %>%  
+  add_footer_lines("C. trachamatis: Positive for \u2265 2 antigens out of 4 (highest value for momp A or momp D, and tarpD F1, tarpD F2 and porB)") %>%
+  add_footer_lines("H. pylori: Positive for \u2265 2 antigens (excluding CagA)") %>%
+fontsize(i = NULL, j = NULL, size = 10, part = "header") %>%
+  fontsize(i = NULL, j = NULL, size = 10, part = "body") %>% 
+  fontsize(i = NULL, j = NULL, size = 9, part = "footer")
+
+ft_definitions
+
+```
+### Outcomes considered for preliminary analyses
+
+- Incident outcomes with 10+ cases included in the preliminary analyses
+
+- Outcomes defined by ICD9 & ICD10 codes
+
+```{r diseases, echo=FALSE}
+
+tab_outcomes <- readRDS(file.path(path_5,"ukb_outcomes.rds"))
+tab_cases    <- readRDS(file.path(path_8,"UKB_tab_cases.rds"))
+
+tab          <- merge(tab_outcomes,tab_cases,by="outcome")
+tab          <- tab %>% select(outcome_group,outcome_label,ukb_cases_study)
+
+tab<-tab %>% arrange(factor(outcome_group, 
+                            levels = c("I: Infectious and parasitic",
+                                       "II: Neoplasms",
+                                        "IV: Diabetes mellitus",
+                                         "V: Mental and behavioural",
+                                        "VI: Nervous system",
+                                      "VIII: Diseases of the ear and mastiod process",
+                                         "X: Respiratory",
+                                        "IX: Circulatory",
+                                        "XI: Liver diseases",
+                                      "XIII: Musculoskeletal",
+                                       "XIV: Genitourinary")),desc(ukb_cases_study))  
+                                         
+                                          
+### Create flextable ####
+
+col_names<-names(tab)
+
+set_flextable_defaults(font.family = "Arial")
+
+header <- data.frame(col_keys = col_names,
+                     title    = c("Chapter","Outcome","Cases"))
+
+ft_cases<-flextable(tab, col_keys=c(col_names))%>%
+  set_header_df(mapping = header, key = "col_keys") %>%
+  merge_h(part = "header") %>%
+  merge_v(j=1,part="body") %>%
+  bold(i=c(1),j=NULL,part = "header") %>% 
+  bold(i=NULL,j=1,part = "body") %>% 
+  align(i=1,j=c(2),align = "left", part = "header") %>%  
+  valign(i=NULL,j=1,valign = "top", part = "body") %>%   
+  hline(i=1,j=NULL,border = fp_border(width = 1, color = "black"), part = "header" ) %>%
+  hline(i=1,j=c(2),border = fp_border(width = 1, color = "black"), part = "header" ) %>%
+  width(j=c(1,2,3),width=c(2.5,4,0.5)) %>%
+  align(i=NULL,j=c(2), align="left", part="body") %>%
+  line_spacing(i = NULL, j = NULL, space = 0.4, part = "body") %>%
+  add_footer_lines("Diseases excluded from the analyses (cases < 10)")
+  
+ft_cases
+  
+```
+
+
+### Pathogens and antigens associated with selected illnesses & diseases  
+
+- Cox PH model, adjusted for age, sex (where appropriate) and IMD country 
+
+
+```{r Plots ukb, echo=FALSE,fig.height=50,fig.width=32}
+
+tab_meta <- readRDS(file.path(path_5,"ukb_multiplex_cancer_case_cohort_meta.rds"))
+tab_meta <- tab_meta %>% select(pathogen_antigen,
+                                    pathogen, 
+                                    infectious_agent,
+                                    antigen,
+                                    pathogen_label,
+                                    pathogen_label_long, 
+                                    antigen_label)
+
+tab_meta_pp <- tab_meta %>% distinct(pathogen,.keep_all=TRUE)
+
+results <- readRDS(file.path(path_8,"ukb_tab_results.rds"))  
+results <- results %>% filter(adj_for %in% c("age, sex, imd_country","age, imd_country"))
+results_pp <- results %>% filter(group %in% "pathogen")
+results_aa <- results %>% filter(group %in% "antigen")
+results_pp <- left_join(results_pp,tab_meta_pp,by = c("exposure" = "pathogen"),relationship = "many-to-one")
+results_pp <- results_pp %>% mutate(pathogen=exposure)
+results_aa <- left_join(results_aa,tab_meta,by = c("exposure" = "pathogen_antigen"),relationship = "many-to-one")
+results_aa <- results_aa %>% mutate(pathogen_antigen=exposure)
+results    <- rbind(results_pp,results_aa)
+
+ap_all<-readRDS(file.path(path_7,"UKB_tab_seropositivity.rds"))
+
+results<-left_join(results,ap_all,by = c("exposure" = "pathogen_antigen"),relationship = "many-to-one")
+
+tab_outcomes <- readRDS(file.path(path_5,"ukb_outcomes.rds"))
+tab_outcomes <- tab_outcomes %>% select(outcome,outcome_label)
+tab_outcomes <- tab_outcomes %>% filter(outcome %in% unique(results$outcome))
+
+results <- left_join(results,tab_outcomes,by = "outcome",relationship = "many-to-one")
+
+results <- results %>% mutate(label  = ifelse(group=="pathogen",pathogen_label,antigen_label),
+                              est    = as.numeric(est),
+                              stderr = as.numeric(stderr),
+                              n_case_p = as.numeric(n_case_p))
+
+results<-results %>% filter(pathogen %in% c(
+  "hsv1",          "hsv1_gg",
+  "hsv2",          "hsv2_mggunique",
+  "vzv",           "vzv_gegi",
+  "ebv",           "ebv_ead","ebv_ebna1","ebv_vcap18","ebv_zebra",
+  "cmv",           "cmv_pp150n","cmv_pp28","cmv_pp52",
+  "hhv6",          "hhv6_ie1a","hhv6_ie1b","hhv6_p101k",
+  "hhv7",          "hhv7_u14",
+  "hbv",           "hbv_hbc","hbv_hbe",
+  "hcv",           "hcv_core","hcv_ns3",
+  "hiv",           "hiv_env","hiv_gag",
+  "htlv1",         "htlv1_env","htlv1_gag",
+  "bkv",           "bk_vp1",
+  "jcv",           "jc_vp1",
+  "mcv",           "mc_vp1",
+  "hpv16",         "hpv16_e6","hpv16_e7","hpv16_l1",
+  "hpv18",         "hpv18_l1",
+  "kshv",          "kshv_k81","kshv_lana",
+  "ctrachomatis",  "ctrachomatis_pgp3","ctrachomatis_mpa","ctrachomatis_mpd","ctrachomatis_porb","ctrachomatis_tdf1","ctrachomatis_tdf2",
+  "hpylori",       "hpylori_cagan","hpylori_catalase","hpylori_groel","hpylori_hp1564","hpylori_vacac","hpylori_urea",
+  "tgondii",       "tgondii_p22trunc","tgondii_sag1d1"))
+
+
+outcome<-unique(results$outcome)
+
+results_all<-results
+
+plot_fun<-function(outcome_ii){
+
+results<-results_all %>%
+  filter(pop=="ukb" & outcome==outcome_ii) %>%
+  mutate(est    = ifelse(exposure %in% c("hsv1","hsv2","vzv","hhv7","bkv","jcv","mcv","hpv16","hpv18"),NA,est),
+         stderr = ifelse(exposure %in% c("hsv1","hsv2","vzv","hhv7","bkv","jcv","mcv","hpv16","hpv18"),NA,stderr),
+         ap_sub2 = ifelse(exposure %in% c("hsv1","hsv2","vzv","hhv7","bkv","jcv","mcv","hpv16","hpv18"),NA,ap_sub2))
+
+
+row_labels<-results[,c("exposure","label","pathogen_label","antigen_label","outcome_label")]
+row_labels<-row_labels %>% arrange(factor(exposure, 
+                            levels = c( 
+  "hsv1",          "hsv1_gg",
+  "hsv2",          "hsv2_mggunique",
+  "vzv",           "vzv_gegi",
+  "ebv",           "ebv_ead","ebv_ebna1","ebv_vcap18","ebv_zebra",
+  "cmv",           "cmv_pp150n","cmv_pp28","cmv_pp52",
+  "hhv6",          "hhv6_ie1a","hhv6_ie1b","hhv6_p101k",
+  "hhv7",          "hhv7_u14",
+  "hbv",           "hbv_hbc","hbv_hbe",
+  "hcv",           "hcv_core","hcv_ns3",
+  "hiv",           "hiv_env","hiv_gag",
+  "htlv1",         "htlv1_env","htlv1_gag",
+  "bkv",           "bk_vp1",
+  "jcv",           "jc_vp1",
+  "mcv",           "mc_vp1",
+  "hpv16",         "hpv16_e6","hpv16_e7","hpv16_l1",
+  "hpv18",         "hpv18_l1",
+  "kshv",          "kshv_k81","kshv_lana",
+  "ctrachomatis",  "ctrachomatis_pgp3","ctrachomatis_mpa","ctrachomatis_mpd","ctrachomatis_porb","ctrachomatis_tdf1",
+  "ctrachomatis_tdf2",
+  "hpylori",       "hpylori_cagan","hpylori_catalase","hpylori_groel","hpylori_hp1564","hpylori_vacac","hpylori_urea",
+  "tgondii",       "tgondii_p22trunc","tgondii_sag1d1")))
+
+row_labels$label[c(1,3,5,7,12,16,20,22,25,28,31,34,36,38,40,44,46,49,56,63)]<- paste0("<b>", row_labels$label[c(1,3,5,7,12,16,20,22,25,28,31,34,36,38,40,44,46,49,56,63)], "<b>")
+row_labels$label[c(2,4,6,8:11,13:15,17:19,21,23:24,26:27,29:30,32:33,35,37,39,41:43,45,47:48,50:55,57:62,64:65)] <- glue::glue("<span style='color:transparent;'>XX</span>{row_labels$label[c(2,4,6,8:11,13:15,17:19,21,23:24,26:27,29:30,32:33,35,37,39,41:43,45,47:48,50:55,57:62,64:65)]}")
+row_labels$label[c(49,56,63)]<- paste0("<i>", row_labels$label[c(49,56,63)], "<i>")
+row_labels<-row_labels[,c(1,2)]
+
+plot_all <- forest_plot(results, 
+                    col.key                       ="exposure",
+                    col.est                       ="est",
+                    col.stderr                    ="stderr",
+                    col.left                      = "ap_sub2",
+                    row.labels                    = row_labels, 
+                    col.right.heading             = "HR (95% CI)",
+                    col.left.hjust                = 0.5,
+                    col.right.hjust               = 0.5,
+                    xlab                          = "Hazard Ratio",
+                    title                         = paste0(results$outcome_label[1],", N = ",results$n_cases[1]),
+                    base_size                     = 40,
+                    scalepoints                   = TRUE,
+                    xlim                          = c(0.01,20.1),
+                    xticks                        = c(0.5,1,2,5,10,20),  
+                    diamond                       =c("ebv","cmv","hhv6","hbv","hcv","hiv","htlv1","kshv","ctrachomatis","hpylori","tgondii"),
+                    nullval                       = 1)
+
+return(plot_all)
+
+}
+
+plots<-lapply(outcome,plot_fun)
+
+```
+`
